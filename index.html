@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Alphabet TV - Fullscreen & Light Mode</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        /* THEME VARIABLES */
+        :root {
+            /* Default Dark Theme */
+            --bg-main: #0f172a;
+            --bg-panel: #1e293b;
+            --bg-btn: #334155;
+            --text-main: #ffffff;
+            --text-sec: #94a3b8;
+            --border-color: #334155;
+            --focus-ring: #fbbf24;
+            --primary-accent: #4f46e5;
+        }
+
+        /* Light Theme Override */
+        [data-theme="light"] {
+            --bg-main: #f0f9ff;
+            --bg-panel: #ffffff;
+            --bg-btn: #e2e8f0;
+            --text-main: #1e293b;
+            --text-sec: #64748b;
+            --border-color: #cbd5e1;
+            --focus-ring: #f59e0b;
+            --primary-accent: #3b82f6;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            user-select: none;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        /* Sidebar Styling */
+        #sidebar {
+            background-color: var(--bg-panel);
+            border-right: 1px solid var(--border-color);
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .letter-btn {
+            background-color: var(--bg-btn);
+            color: var(--text-main);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 3px solid transparent;
+        }
+
+        /* Control Buttons */
+        .control-btn {
+            background-color: var(--bg-btn);
+            color: var(--text-main);
+            border: 3px solid transparent;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Focus State */
+        .letter-btn.focused, .control-btn.focused {
+            background-color: var(--primary-accent);
+            border-color: var(--focus-ring);
+            color: white; /* Always white on focus for contrast */
+            transform: scale(1.05);
+            box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.5);
+            z-index: 10;
+        }
+
+        /* Animations */
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            60% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pop-animate { animation: popIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-20px); }
+            100% { transform: translateY(0px); }
+        }
+        .floater { animation: float 6s ease-in-out infinite; }
+
+        /* Progress Bar for Hold Action */
+        .hold-progress {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            height: 100%;
+            background-color: rgba(251, 191, 36, 0.4);
+            width: 0%;
+            transition: width 0s linear;
+        }
+        .holding .hold-progress {
+            width: 100%;
+            transition: width 2s linear;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col" data-theme="dark">
+
+    <!-- Start Overlay -->
+    <div id="start-overlay" class="fixed inset-0 z-50 bg-slate-900 flex flex-col items-center justify-center transition-opacity duration-500 text-white">
+        <h1 class="text-7xl font-bold text-yellow-400 mb-8 drop-shadow-lg">Alphabet World</h1>
+        <div class="text-2xl text-slate-400 mb-12">Remote Friendly • Light/Dark Mode</div>
+        <button id="start-btn" class="bg-indigo-600 text-white text-3xl font-bold py-6 px-16 rounded-xl border-4 border-indigo-400 focus:border-yellow-400 focus:bg-indigo-500 shadow-2xl animate-pulse">
+            Click OK to Start
+        </button>
+    </div>
+
+    <!-- Main Layout -->
+    <div id="main-app" class="flex-1 flex hidden">
+        
+        <!-- LEFT: Sidebar -->
+        <div id="sidebar" class="w-1/3 h-full flex flex-col shadow-2xl z-20 transition-colors duration-300">
+            <!-- Header -->
+            <div class="p-4 shadow-md z-10 text-center border-b border-[var(--border-color)]">
+                <h2 class="text-xl font-bold uppercase tracking-widest" style="color: var(--text-sec);">Select Letter</h2>
+            </div>
+            
+            <!-- Grid (Scrollable) -->
+            <div id="grid-container" class="flex-1 overflow-y-auto no-scrollbar p-4 grid grid-cols-3 gap-3 content-start">
+                <!-- A-Z generated here -->
+            </div>
+            
+            <!-- Bottom Controls (Fixed) -->
+            <div class="p-3 border-t border-[var(--border-color)] flex flex-col gap-2 bg-[var(--bg-panel)]">
+                
+                <div class="grid grid-cols-2 gap-2">
+                    <!-- Theme Toggle -->
+                    <div id="theme-btn" class="control-btn p-3 rounded-xl flex flex-col items-center justify-center cursor-pointer group h-24">
+                        <i class="fas fa-sun text-2xl mb-1 group-hover:text-yellow-400"></i>
+                        <span class="font-bold text-sm">Theme</span>
+                    </div>
+
+                    <!-- Full Screen Toggle -->
+                    <div id="fullscreen-btn" class="control-btn p-3 rounded-xl flex flex-col items-center justify-center cursor-pointer group h-24">
+                        <div class="hold-progress"></div>
+                        <i class="fas fa-expand text-2xl mb-1 relative z-10 group-hover:text-yellow-400"></i>
+                        <span class="font-bold text-sm relative z-10">Fullscreen</span>
+                        <span class="text-[10px] opacity-70 relative z-10">(Hold 2s)</span>
+                    </div>
+                </div>
+
+                <div class="text-center text-xs mt-1" style="color: var(--text-sec);">Use Arrows & OK</div>
+            </div>
+        </div>
+
+        <!-- RIGHT: Display Stage -->
+        <div class="w-2/3 h-full relative flex flex-col items-center justify-center overflow-hidden transition-colors duration-300" style="background: var(--bg-main);">
+            
+            <!-- Background Decorations -->
+            <div class="absolute top-10 right-10 text-9xl opacity-5 floater" style="color: var(--text-main);">☁️</div>
+            <div class="absolute bottom-10 left-10 text-9xl opacity-5 floater" style="animation-delay: 2s; color: var(--text-main);">⭐</div>
+
+            <!-- Empty State -->
+            <div id="empty-state" class="text-center opacity-50">
+                <i class="fas fa-arrow-left text-6xl mb-4"></i>
+                <h2 class="text-4xl font-bold">Pick a Letter</h2>
+            </div>
+
+            <!-- Content State -->
+            <div id="stage-content" class="text-center hidden w-full px-8">
+                <div class="relative inline-block">
+                    <div id="stage-emoji" class="text-[12rem] md:text-[16rem] leading-none drop-shadow-2xl pop-animate select-none">🍎</div>
+                </div>
+                <div class="mt-8 space-y-4 pop-animate" style="animation-delay: 0.1s;">
+                    <h1 id="stage-word" class="text-6xl md:text-8xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-500 drop-shadow-sm tracking-wide p-2">Apple</h1>
+                    <p id="stage-sentence" class="text-3xl md:text-5xl font-light opacity-90">
+                        <span class="font-bold text-indigo-400" id="stage-letter">A</span> is for <span id="stage-word-ref">Apple</span>
+                    </p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- 1. Data ---
+        const rawVocab = {
+            A: ["Apple|🍎", "Ant|🐜", "Airplane|✈️", "Ambulance|🚑", "Alligator|🐊", "Anchor|⚓", "Astronaut|👨‍🚀", "Alarm|⏰", "Avocado|🥑", "Angel|👼", "Arrow|🏹", "Art|🎨", "Arm|💪", "Axe|🪓", "Alien|👽", "Acorn|🌰", "Aquarium|🐠", "Award|🏆", "Africa|🌍", "Abacus|🧮", "Actor|🎭", "Alpaca|🦙", "Anteater|🐾", "Apricot|🍑", "Ankle|🦶", "Armchair|🛋️"],
+            B: ["Ball|⚽", "Bear|🐻", "Banana|🍌", "Bus|🚌", "Butterfly|🦋", "Balloon|🎈", "Baby|👶", "Bike|🚲", "Bird|🐦", "Book|📖", "Box|📦", "Bed|🛏️", "Bell|🔔", "Boat|⛵", "Boot|👢", "Bone|🦴", "Bread|🍞", "Burger|🍔", "Bee|🐝", "Basket|🧺", "Bat|🦇", "Barn|🛖", "Bowl|🥣", "Bridge|🌉", "Brush|🖌️", "Battery|🔋"],
+            C: ["Cat|🐱", "Car|🚗", "Cake|🎂", "Cookie|🍪", "Cow|🐮", "Camera|📷", "Crab|🦀", "Corn|🌽", "Castle|🏰", "Cup|☕", "Cap|🧢", "Candle|🕯️", "Clock|⏰", "Cloud|☁️", "Candy|🍬", "Cheese|🧀", "Chair|🪑", "Chicken|🐔", "Carrot|🥕", "Caterpillar|🐛", "Computer|💻", "Crown|👑", "Cactus|🌵", "Camel|🐫", "Compass|🧭", "Coin|🪙"],
+            D: ["Dog|🐶", "Duck|🦆", "Drum|🥁", "Door|🚪", "Dolphin|🐬", "Diamond|💎", "Donut|🍩", "Dragon|🐉", "Dress|👗", "Desk| desk", "Doctor|👨‍⚕️", "Dice|🎲", "Dinosaur|🦖", "Doll|🎎", "Deer|🦌", "Daisy|🌼", "Dish|🍽️", "Drill|🪛", "Dragonfly|🪰", "Drop|💧", "Desert|🏜️", "Day|☀️", "Dad|👨", "Dentist|🦷", "Donkey|🫏", "Dumpling|🥟"],
+            E: ["Elephant|🐘", "Egg|🥚", "Eye|👁️", "Eagle|🦅", "Earth|🌍", "Engine|🚂", "Ear|👂", "Envelope|✉️", "Eight|8️⃣", "Elf|🧝", "Eraser|✏️", "Eel|🐍", "Exit|🚪", "Eggplant|🍆", "Elevator|🛗", "Emerald|💎", "Electricity|⚡", "Easel|🎨", "Elbow|💪", "Exercise|🏋️", "Engineer|👷", "Experiment|🧪", "Explosion|💥", "Equal|=", "Email|📧", "Exclamation|❗"],
+            F: ["Fish|🐟", "Frog|🐸", "Flower|🌸", "Fire|🔥", "Fox|🦊", "Football|🏈", "Fries|🍟", "Fan|🌬️", "Family|👨‍👩‍👧", "Flag|🏳️", "Fruit|🍎", "Fork|🍴", "Forest|🌲", "Feather|🪶", "Farmer|👨‍🌾", "Fence|🚧", "Foot|🦶", "Four|4️⃣", "Factory|🏭", "Fairy|🧚", "Flamingo|🦩", "Fly|🪰", "Fountain|⛲", "Fridge|❄️", "Fireman|👨‍🚒", "Flashlight|🔦"],
+            G: ["Grapes|🍇", "Giraffe|🦒", "Guitar|🎸", "Ghost|👻", "Gift|🎁", "Gorilla|🦍", "Green|🟢", "Glasses|👓", "Globe|🌎", "Goat|🐐", "Grass|🌱", "Game|🎮", "Gate|⛩️", "Gold|🥇", "Garlic|🧄", "Garden|🏡", "Glue|🧴", "Goose|🪿", "Glove|🧤", "Girl|👧", "Gem|💎", "Genie|🧞", "Golf|⛳", "Guitar|🎸", "Gum|🍬", "Galaxy|🌌"],
+            H: ["House|🏠", "Horse|🐴", "Hat|👒", "Heart|❤️", "Hamburger|🍔", "Helicopter|🚁", "Hand|✋", "Honey|🍯", "Hippo|🦛", "Hen|🐔", "Hammer|🔨", "Hot Dog|🌭", "Helmet|⛑️", "Harp|🎵", "Hook|🪝", "Hedgehog|🦔", "Hospital|🏥", "Hotel|🏨", "Hourglass|⏳", "Headphones|🎧", "Hamster|🐹", "Hanger|🧥", "Hockey|🏒", "High|⬆️", "Hug|🤗", "Home|🏡"],
+            I: ["Ice Cream|🍦", "Igloo|🛖", "Island|🏝️", "Insect|🐞", "Ice|🧊", "Idea|💡", "Injection|💉", "Iron|🗜️", "Ink|🖋️", "Iguana|🦎", "Ivy|🌿", "Iceberg|🏔️", "Internet|🌐", "Invitation|📩", "Instrument|🎺", "Ill|🤒", "In|📥", "Ice Skate|⛸️", "Infant|👶", "India|🇮🇳", "Italy|🇮🇹", "Iris|🌺", "Icicle|❄️", "Idol|🗿", "Incense|♨️"],
+            J: ["Jellyfish|🪼", "Juice|🧃", "Jeans|👖", "Jungle|🌴", "Jack-o-lantern|🎃", "Jet|🛩️", "Jar|🏺", "Jam|🍓", "Jewel|💎", "Jacket|🧥", "Jigsaw|🧩", "Judge|👨‍⚖️", "Juggler|🤹", "Jaguar|🐆", "Jeep|🚙", "Jasmine|🌸", "Jaw|🦷", "Joystick|🕹️", "Journal|📓", "Journey|🧳", "Judoka|🥋", "Jupiter|🪐", "July|📅", "Joker|🃏", "Jump|🏃"],
+            K: ["Kite|🪁", "Key|🔑", "King|👑", "Koala|🐨", "Kiwi|🥝", "Kangaroo|🦘", "Knife|🔪", "Kettle|🫖", "Keyboard|⌨️", "Kitchen|🍳", "Ketchup|🍅", "Karate|🥋", "Kayak|🛶", "Kid|🧒", "Kitten|🐱", "Knot|🪢", "Knight|⚔️", "Kiss|💋", "Knee|🦵", "Kimono|👘", "Kale|🥬", "Kebab|🍢", "Kennel|🏠", "Kazoo|🎺", "Keypad|🔢"],
+            L: ["Lion|🦁", "Lemon|🍋", "Leaf|🍃", "Lamp|💡", "Lock|🔒", "Ladybug|🐞", "Lollipop|🍭", "Laptop|💻", "Ladder|🪜", "Letter|✉️", "Lips|👄", "Leg|🦵", "Lizard|🦎", "Lightning|⚡", "Lobster|🦞", "Log|🪵", "Lunch|🍱", "Library|📚", "Light|🔦", "Llama|🦙", "Lighthouse|🗼", "Lotus|🌸", "Leaflet|📄", "Lime|🍈", "Lynx|🐱", "Love|❤️"],
+            M: ["Monkey|🐵", "Moon|🌙", "Mouse|🐭", "Milk|🥛", "Money|💰", "Mountain|⛰️", "Mushroom|🍄", "Map|🗺️", "Man|👨", "Mom|👩", "Music|🎵", "Magnet|🧲", "Mango|🥭", "Motorcycle|🏍️", "Mask|🎭", "Mirror|🪞", "Microphone|🎤", "Muffin|🧁", "Mug|☕", "Melon|🍈", "Mosquito|🦟", "Movie|🎬", "Muscle|💪", "Mermaid|🧜‍♀️", "Mailbox|ea📬", "Medal|🥇"],
+            N: ["Nose|👃", "Nest|🪹", "Night|🌃", "Nurse|👩‍⚕️", "Newspaper|📰", "Nine|9️⃣", "Note|🎵", "Net|🕸️", "Necklace|📿", "Nail|💅", "Needle|🪡", "Nut|🥜", "Ninja|🥷", "Notebook|📓", "Numbers|1️⃣", "Noodle|🍜", "Nap|😴", "Narwhal|🦄", "North|⬆️", "No|🚫", "Name|📛", "Necktie|👔", "Nature|🌳", "Navy|🚢", "Newt|🦎", "Nachos|🌮"],
+            O: ["Orange|🍊", "Owl|🦉", "Octopus|🐙", "Onion|🧅", "Ocean|🌊", "Ox|🐂", "Office|🏢", "Ostrich|🐦", "Omelet|🍳", "Olive|🫒", "Oven|🔥", "Oil|🛢️", "One|1️⃣", "Orchid|🌸", "Organ|🎹", "Otter|🦦", "Overalls|👖", "Oar|🚣", "Old|👴", "Open|👐", "Oval|0️⃣", "Ornament|🎄", "Origami|🦢", "Opera|🎤", "Oyster|🦪", "Oak|🌳"],
+            P: ["Pig|🐷", "Pizza|🍕", "Penguin|🐧", "Panda|🐼", "Pencil|✏️", "Pumpkin|🎃", "Popcorn|🍿", "Plane|✈️", "Pineapple|🍍", "Pen|🖊️", "Pan|🍳", "Pear|🍐", "Parrot|🦜", "Piano|🎹", "Paint|🎨", "Paper|📄", "Park|🏞️", "Peacock|🦚", "Peach|🍑", "Phone|📱", "Pie|🥧", "Pillow|枕", "Plate|🍽️", "Police|👮", "Potato|🥔", "Present|🎁"],
+            Q: ["Queen|👸", "Question|❓", "Quiet|🤫", "Quilt|🛌", "Quail|🐦", "Quartz|💎", "Quarter|🪙", "Quill|🪶", "Queue|🚶", "Quick|⚡", "Quiz|📝", "Quad|🏍️", "Quack|🦆", "Quote|💬", "Quest|🗺️", "Quartet|🎶", "Quay|🚢", "Quiche|🥧", "Quinoa|🌾", "Quiver|🏹", "Quince|🍏", "Quokka|🐻", "Quantum|⚛️", "Queen Bee|👑", "Quartzite|🪨"],
+            R: ["Rabbit|🐰", "Rainbow|🌈", "Robot|🤖", "Rose|🌹", "Rocket|🚀", "Ring|💍", "Rain|🌧️", "Rat|🐀", "Radio|📻", "Road|🛣️", "Rug|🧶", "Rope|🪢", "Roof|🏠", "Rice|🍚", "River|🌊", "Rock|🪨", "Ruler|📏", "Racoon|🦝", "Rhino|🦏", "Rooster|🐓", "Raspberry|🍇", "Ribbon|🎀", "Runner|🏃", "Recycle|♻️", "Refrigerator|❄️", "Remote|📺"],
+            S: ["Sun|☀️", "Star|⭐", "Snake|🐍", "Spider|🕷️", "Snowman|⛄", "Strawberry|🍓", "Shark|🦈", "Sock|🧦", "Sandwich|🥪", "Spoon|🥄", "Ship|🚢", "School|🏫", "Scissors|✂️", "Sheep|🐑", "Shoes|👟", "Shirt|👕", "Shorts|🩳", "Skunk|🦨", "Snail|🐌", "Soap|🧼", "Soccer|⚽", "Sofa|🛋️", "Soup|🍲", "Squirrel|🐿️", "Stamp| stamps", "Swing|🎠"],
+            T: ["Tiger|🐯", "Turtle|🐢", "Tree|🌳", "Train|🚂", "Tomato|🍅", "Telephone|☎️", "Truck|🚛", "Taco|🌮", "Television|📺", "Table|🪑", "Tent|⛺", "Taxi|🚕", "Teacher|👩‍🏫", "Teapot|🫖", "Teeth|🦷", "Tennis|🎾", "Toast|🍞", "Toilet|🚽", "Tools|🛠️", "Toothbrush|🪥", "Top|🔝", "Towel|🧖", "Toy|🧸", "Tractor|🚜", "Trash|🗑️", "Turkey|🦃"],
+            U: ["Umbrella|☂️", "Unicorn|🦄", "Up|⬆️", "Unlock|🔓", "UFO|🛸", "Uniform|🥋", "Urchin|🐡", "Urn|🏺", "Under|⬇️", "Unhappy|☹️", "Cycle|🚲", "Utensils|🍴", "Ukulele|🎸", "Universe|🌌", "University|🎓", "Umpire|🕴️", "User|👤", "Undo|↩️", "United|🤝", "Urban|🏙️", "Udder|🐮", "Underwear|🩲", "Unpack|📦", "Upgrade|🆙", "Upside down|🙃"],
+            V: ["Volcano|🌋", "Violin|🎻", "Van|🚐", "Vegetable|🥦", "Video Game|🎮", "Vest|🦺", "Vase|🏺", "Vacuum|🧹", "Vampire|🧛", "Valentine|💝", "Valley|🏞️", "Vulture|🦅", "Village|🏘️", "Vine|🌿", "Voice|🗣️", "Vote|🗳️", "Volleyball|🏐", "Vet|👨‍⚕️", "Vehicle|🚗", "Vanilla|🍦", "Video|📹", "Viper|🐍", "View|👀", "Visitor|👥", "Vitamin|💊", "Voyage|🚢"],
+            W: ["Whale|🐋", "Watermelon|🍉", "Wolf|🐺", "World|🌍", "Watch|⌚", "Worm|🪱", "Water|💧", "Web|🕸️", "Wagon|🛒", "Wall|🧱", "Walrus|🦭", "Wand|🪄", "Wasp|🐝", "Wave|🌊", "Well|🕳️", "Wheel|🛞", "Whistle|😗", "Window|🪟", "Wind|💨", "Wing|🪽", "Witch|🧙", "Wood|🪵", "Wool|🧶", "Wrench|🔧", "Wrist|💪", "Waffle|🧇"],
+            X: ["X-Ray|🩻", "Xylophone|🎹", "Xmas|🎄", "Xenon|🎈", "Xerus|🐿️", "Box|📦", "Fox|🦊", "Six|6️⃣", "Axe|🪓", "Mix|🥣", "Wax|🕯️", "Tax|💰", "Fix|🔧", "Fax|📠", "T-Rex|🦖", "Ox|🐂", "Lynx|🐱", "Oryx|🦌", "Sphinx|🗿", "Phoenix|🦅", "Relax|😌", "Flex|💪", "Boxer|🥊", "Matrix|🔢", "Taxi|🚕", "Exit|🚪"],
+            Y: ["Yellow|🟡", "Yo-yo|🪀", "Yacht|🛥️", "Yak|🐂", "Yogurt|🥣", "Yarn|🧶", "Yard|🏡", "Yawn|🥱", "Year|📅", "Yell|🗣️", "Yes|✅", "Yoga|🧘", "Yolk|🍳", "Young|👶", "Yummy|😋", "Yeti|☃️", "Youtube|▶️", "Yeast|🍞", "Yam|🍠", "Yen|💴", "Yield|⚠️", "Yucca|🪴", "Yurt|⛺", "Yesterday|⏪", "Yours|🫵"],
+            Z: ["Zebra|🦓", "Zoo|🦁", "Zipper|🤐", "Zombie|🧟", "Zero|0️⃣", "Zigzag|〰️", "Zucchini|🥒", "Zeppelin|🎈", "Zoom|🔍", "Zone|🚧", "Zest|🍋", "Zinc|💊", "Zodiac|♈", "Zookeeper|👨‍🌾", "Zoology|🔬", "Zither|🎸", "Zap|⚡", "Zen|🧘", "Zephyr|🌬️", "Zillion|💯", "Zip code|📮", "Zebra fish|🐟", "Zebu|🐂", "Zircon|💎", "Zzz|😴"]
+        };
+
+        const vocabulary = {};
+        for (const [letter, items] of Object.entries(rawVocab)) {
+            vocabulary[letter] = items.map(str => {
+                const [word, emoji] = str.split('|');
+                return { word, emoji };
+            });
+        }
+
+        // --- 2. State & DOM ---
+        const alphabet = Object.keys(vocabulary);
+        let currentIndex = 0; 
+        // 0-25: Letters
+        // 26: Theme Btn
+        // 27: Fullscreen Btn
+        
+        let lastPlayedItems = {};
+        let holdTimer = null;
+
+        // DOM Elements
+        const gridContainer = document.getElementById('grid-container');
+        const themeBtn = document.getElementById('theme-btn');
+        const fullscreenBtn = document.getElementById('fullscreen-btn');
+        const startOverlay = document.getElementById('start-overlay');
+        const mainApp = document.getElementById('main-app');
+        const body = document.body;
+
+        // Stage DOM
+        const emptyState = document.getElementById('empty-state');
+        const stageContent = document.getElementById('stage-content');
+        const stageEmoji = document.getElementById('stage-emoji');
+        const stageWord = document.getElementById('stage-word');
+        const stageLetter = document.getElementById('stage-letter');
+        const stageWordRef = document.getElementById('stage-word-ref');
+
+        // --- 3. Init ---
+        function init() {
+            gridContainer.innerHTML = '';
+            alphabet.forEach((letter, index) => {
+                const btn = document.createElement('div');
+                btn.className = 'letter-btn rounded-xl flex items-center justify-center text-4xl font-bold cursor-pointer aspect-square shadow-lg select-none';
+                btn.innerText = letter;
+                btn.dataset.index = index;
+                
+                // Mouse interaction
+                btn.onclick = () => {
+                    setFocus(index);
+                    activateLetter(letter);
+                };
+                
+                gridContainer.appendChild(btn);
+            });
+
+            // Mouse listeners for bottom buttons
+            themeBtn.onclick = () => {
+                setFocus(26);
+                toggleTheme();
+            };
+
+            // Hold Logic for Mouse
+            fullscreenBtn.addEventListener('mousedown', startHold);
+            fullscreenBtn.addEventListener('touchstart', startHold);
+            window.addEventListener('mouseup', stopHold);
+            window.addEventListener('touchend', stopHold);
+        }
+
+        // --- 4. Navigation System ---
+        function setFocus(index) {
+            const maxIndex = alphabet.length + 1; // 26=Theme, 27=Full
+            
+            if (index < 0) index = 0;
+            if (index > maxIndex) index = maxIndex;
+            
+            currentIndex = index;
+
+            // Clear visual focus
+            const allBtns = document.querySelectorAll('.letter-btn');
+            allBtns.forEach(b => b.classList.remove('focused'));
+            themeBtn.classList.remove('focused');
+            fullscreenBtn.classList.remove('focused');
+            
+            // Set new focus
+            let target;
+            if (index === 26) {
+                target = themeBtn;
+            } else if (index === 27) {
+                target = fullscreenBtn;
+            } else {
+                target = allBtns[index];
+            }
+
+            if (target) {
+                target.classList.add('focused');
+                target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+
+        function handleDPad(key) {
+            const cols = 3; 
+            const letterCount = alphabet.length; // 26
+
+            if (key === 'ArrowRight') {
+                if (currentIndex === letterCount - 1) {
+                   // From last letter ('Z') typically creates awkward wrap, let's just go next
+                   setFocus(currentIndex + 1);
+                } else if (currentIndex < letterCount + 1) {
+                    setFocus(currentIndex + 1);
+                }
+            }
+            else if (key === 'ArrowLeft') {
+                if (currentIndex > 0) setFocus(currentIndex - 1);
+            }
+            else if (key === 'ArrowUp') {
+                if (currentIndex === 26 || currentIndex === 27) {
+                    // From buttons to last row of grid
+                    setFocus(letterCount - 1); 
+                } else {
+                    setFocus(currentIndex - cols);
+                }
+            }
+            else if (key === 'ArrowDown') {
+                // If on last row, jump to theme button (26)
+                const rowStart = Math.floor((letterCount - 1) / cols) * cols;
+                if (currentIndex >= rowStart && currentIndex < letterCount) {
+                    setFocus(26); // Go to Theme
+                } else if (currentIndex < letterCount) {
+                    setFocus(currentIndex + cols);
+                }
+            }
+        }
+
+        function handleEnter() {
+            if (currentIndex === 26) {
+                toggleTheme();
+            } else if (currentIndex === 27) {
+                // Wait for hold logic in keyDown loop
+            } else {
+                activateLetter(alphabet[currentIndex]);
+            }
+        }
+
+        // --- 5. Action Logic ---
+        function toggleTheme() {
+            const current = body.getAttribute('data-theme');
+            const next = current === 'dark' ? 'light' : 'dark';
+            body.setAttribute('data-theme', next);
+            
+            // Icon update
+            const icon = themeBtn.querySelector('i');
+            icon.className = next === 'dark' ? 'fas fa-sun text-2xl mb-1' : 'fas fa-moon text-2xl mb-1';
+            
+            speakText(next + " mode");
+        }
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(e => console.log(e));
+                fullscreenBtn.querySelector('span').innerText = "Exit Full";
+                fullscreenBtn.querySelector('i').className = "fas fa-compress text-2xl mb-1 relative z-10";
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                    fullscreenBtn.querySelector('span').innerText = "Fullscreen";
+                    fullscreenBtn.querySelector('i').className = "fas fa-expand text-2xl mb-1 relative z-10";
+                }
+            }
+        }
+
+        function startHold() {
+            if (currentIndex !== 27) return; 
+            
+            fullscreenBtn.classList.add('holding');
+            
+            holdTimer = setTimeout(() => {
+                toggleFullscreen();
+                fullscreenBtn.classList.remove('holding'); 
+            }, 2000);
+        }
+
+        function stopHold() {
+            fullscreenBtn.classList.remove('holding');
+            if (holdTimer) {
+                clearTimeout(holdTimer);
+                holdTimer = null;
+            }
+        }
+
+        // --- 6. Content Logic ---
+        function activateLetter(letter) {
+            const items = vocabulary[letter];
+            let item;
+            let attempts = 0;
+            do {
+                item = items[Math.floor(Math.random() * items.length)];
+                attempts++;
+            } while (item.word === lastPlayedItems[letter] && attempts < 5);
+            lastPlayedItems[letter] = item.word;
+
+            emptyState.classList.add('hidden');
+            stageContent.classList.remove('hidden');
+
+            stageEmoji.classList.remove('pop-animate');
+            stageWord.parentNode.classList.remove('pop-animate');
+            void stageEmoji.offsetWidth; 
+
+            stageEmoji.textContent = item.emoji;
+            stageWord.textContent = item.word;
+            stageLetter.textContent = letter;
+            stageWordRef.textContent = item.word;
+
+            stageEmoji.classList.add('pop-animate');
+            stageWord.parentNode.classList.add('pop-animate');
+
+            speakText(`${letter}...... ${item.word}....... ${letter} is for ${item.word}`);
+        }
+
+        function speakText(text) {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = 'en-US'; u.rate = 0.9; u.pitch = 1.1;
+            const voices = window.speechSynthesis.getVoices();
+            const preferred = voices.find(v => v.name.includes('Google US English') || v.name.includes('Female'));
+            if (preferred) u.voice = preferred;
+            window.speechSynthesis.speak(u);
+        }
+
+        // --- 7. Input Handling ---
+        let isKeyDown = false;
+
+        document.addEventListener('keydown', (e) => {
+            const key = e.key;
+
+            if (!startOverlay.classList.contains('hidden')) {
+                if (key === 'Enter' || key === ' ') startGame();
+                return;
+            }
+
+            // Global Shortcuts
+            if (key === 't' || key === 'T') toggleTheme();
+
+            // D-Pad
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key)) {
+                e.preventDefault();
+                handleDPad(key);
+            }
+            // Enter / Space (Action)
+            else if (key === 'Enter' || key === ' ') {
+                e.preventDefault();
+                if (!isKeyDown) {
+                    isKeyDown = true;
+                    if (currentIndex === 27) { // Fullscreen button index
+                        startHold();
+                    } else {
+                        handleEnter();
+                    }
+                }
+            }
+            // Keyboard Shortcuts
+            else if (key.length === 1 && key.match(/[a-z]/i)) {
+                const idx = alphabet.indexOf(key.toUpperCase());
+                if (idx !== -1) {
+                    setFocus(idx);
+                    activateLetter(key.toUpperCase());
+                }
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                isKeyDown = false;
+                stopHold();
+            }
+        });
+
+        function startGame() {
+            startOverlay.classList.add('opacity-0');
+            setTimeout(() => {
+                startOverlay.classList.add('hidden');
+                mainApp.classList.remove('hidden');
+                window.speechSynthesis.getVoices();
+                init();
+                setFocus(0);
+            }, 500);
+        }
+
+        document.getElementById('start-btn').addEventListener('click', startGame);
+
+    </script>
+</body>
+</html>
